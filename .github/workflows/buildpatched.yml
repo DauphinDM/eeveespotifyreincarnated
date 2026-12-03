@@ -155,6 +155,13 @@ jobs:
           # The download manager lives in the SpotifyAudioProbe.dylib companion, which is only
           # built and bundled by NativeDownloads/tools/build_eevee_9192.py. Without this step the
           # IPA has no companion and Eevee hides the "Download manager" settings row.
+          # The base IPA may already be an EeveeSpotify build (official unpatched
+          # IPA), in which case the probe dylib and its load command are present
+          # and build_eevee_9192.py refuses to patch again.
+          if unzip -l "$OUT_IPA" | grep -q 'SpotifyAudioProbe.dylib'; then
+            echo "Pixie companion already present in base IPA; skipping."
+            exit 0
+          fi
           SPOT_VERSION=$(unzip -p "$OUT_IPA" 'Payload/Spotify.app/Info.plist' \
               | plutil -extract CFBundleShortVersionString raw - 2>/dev/null || echo "unknown")
           case "$SPOT_VERSION" in
@@ -191,6 +198,10 @@ jobs:
           mkdir -p "Payload/Spotify.app/PlugIns"
           rm -rf "Payload/Spotify.app/PlugIns/OpenSpotifySafariExtension.appex"
           cp -R "$OPENSPOTIFY_APPEX" "Payload/Spotify.app/PlugIns/OpenSpotifySafariExtension.appex"
+
+          # cyan injects the tweak even if the base IPA already has it, which
+          # leaves duplicate linked dylibs that newer dyld refuses.
+          python3 "$GITHUB_WORKSPACE/Tools/dedupe-dylibs.py" "Payload/Spotify.app/Spotify"
 
           # Repack only the Payload folder back into the IPA
           zip -qry "$(basename "$OUT_IPA")" Payload
